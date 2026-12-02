@@ -1,0 +1,4 @@
+[tool.pytest.ini_options]
+# Without this, the manual's `pytest -q` fails to import `src`: pytest puts tests/ on
+# sys.path, not the repository root. `python -m pytest` works because it adds the cwd.
+pythonpath = ["."]
