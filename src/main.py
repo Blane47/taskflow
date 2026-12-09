@@ -1,16 +1,19 @@
-import os, time, json, logging
+import os
+import time
+import json
+import logging
 from contextlib import contextmanager
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
-import psycopg2
 from psycopg2.pool import SimpleConnectionPool
 
 logging.basicConfig(
-    level=os.getenv("LOG_LEVEL", "INFO").upper(),
-    format="%(message)s")  # structured output only
+    level=os.getenv("LOG_LEVEL", "INFO").upper(), format="%(message)s"
+)  # structured output only
 log = logging.getLogger("taskflow")
-DSN = os.environ.get("DATABASE_URL",
-                     "postgresql://taskflow:taskflow@localhost:5432/taskflow")
+DSN = os.environ.get(
+    "DATABASE_URL", "postgresql://taskflow:taskflow@localhost:5432/taskflow"
+)
 VERSION = os.getenv("APP_VERSION", "dev")
 app = FastAPI(title="TaskFlow", version=VERSION)
 pool: SimpleConnectionPool | None = None
@@ -39,15 +42,20 @@ def startup() -> None:
         try:
             pool = SimpleConnectionPool(1, 10, DSN)
             with cursor() as cur:
-                cur.execute("CREATE TABLE IF NOT EXISTS tasks ("
-                            "id SERIAL PRIMARY KEY, title TEXT NOT NULL, "
-                            "done BOOLEAN NOT NULL DEFAULT false)")
+                cur.execute(
+                    "CREATE TABLE IF NOT EXISTS tasks ("
+                    "id SERIAL PRIMARY KEY, title TEXT NOT NULL, "
+                    "done BOOLEAN NOT NULL DEFAULT false)"
+                )
             log.info(json.dumps({"event": "db_connected", "attempt": attempt}))
             return
         except Exception as exc:
-            log.warning(json.dumps({"event": "db_retry", "attempt": attempt,
-                                    "error": str(exc)[:200]}))
-            time.sleep(min(2 ** attempt, 10))
+            log.warning(
+                json.dumps(
+                    {"event": "db_retry", "attempt": attempt, "error": str(exc)[:200]}
+                )
+            )
+            time.sleep(min(2**attempt, 10))
     raise RuntimeError("database unreachable after 10 attempts")
 
 
@@ -84,7 +92,9 @@ def list_tasks(done: bool | None = Query(default=None)):
 @app.post("/tasks", status_code=201)
 def create_task(task: Task):
     with cursor() as cur:
-        cur.execute("INSERT INTO tasks (title, done) VALUES (%s, %s) RETURNING id",
-                    (task.title, task.done))
+        cur.execute(
+            "INSERT INTO tasks (title, done) VALUES (%s, %s) RETURNING id",
+            (task.title, task.done),
+        )
         task_id = cur.fetchone()[0]
     return {"id": task_id, **task.model_dump()}
