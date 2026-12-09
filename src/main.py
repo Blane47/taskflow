@@ -1,6 +1,6 @@
 import os, time, json, logging
 from contextlib import contextmanager
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 import psycopg2
 from psycopg2.pool import SimpleConnectionPool
@@ -9,7 +9,6 @@ logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(),
     format="%(message)s")  # structured output only
 log = logging.getLogger("taskflow")
-
 DSN = os.environ.get("DATABASE_URL",
                      "postgresql://taskflow:taskflow@localhost:5432/taskflow")
 VERSION = os.getenv("APP_VERSION", "dev")
@@ -70,9 +69,12 @@ def readyz():
 
 
 @app.get("/tasks")
-def list_tasks():
+def list_tasks(done: bool | None = Query(default=None)):
     sql = "SELECT id, title, done FROM tasks"
     params: tuple = ()
+    if done is not None:
+        sql += " WHERE done = %s"
+        params = (done,)
     sql += " ORDER BY id"
     with cursor() as cur:
         cur.execute(sql, params)
