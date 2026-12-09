@@ -1,0 +1,84 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+
+concurrency: # a newer push cancels the older run: superseded runs waste runner minutes
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: # default for every job: read the code, nothing else
+  contents: read
+
+jobs:
+  static:
+    name: lint and format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    name: test (shard ${{ matrix.shard }})
+    needs: static # fail fast: no tests until lint passes
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2] }
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: taskflow
+          POSTGRES_PASSWORD: taskflow
+          POSTGRES_DB: taskflow
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: pytest -q --cov=src --cov-report=xml --cov-fail-under=70
+        env:
+          DATABASE_URL: postgresql://taskflow:taskflow@localhost:5432/taskflow
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "coverage-${{ matrix.shard }}", path: coverage.xml }
+
+  build:
+    name: build and publish
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { contents: read, packages: write }
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Image name in lowercase
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: true
+      - run: echo "Published digest ${{ steps.push.outputs.digest }}" | tee -a "$GITHUB_STEP_SUMMARY"

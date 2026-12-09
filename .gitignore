@@ -10,3 +10,4 @@ htmlcov/
 # Secrets and local config: never committed (Step 1.6 forces one in on purpose with git add -f)
 .env
 .env.*
+coverage.xml
