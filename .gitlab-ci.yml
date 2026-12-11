@@ -1,0 +1,46 @@
+# Step 2.4: the same pipeline as .github/workflows/ci.yml, in GitLab CI syntax.
+stages: [static, test, build]
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip"
+
+cache: # keyed on the dependency manifest, so it only changes when requirements change
+  key: { files: [requirements.txt] }
+  paths: [.pip]
+
+lint:
+  stage: static
+  image: python:3.12-slim
+  script:
+    - pip install -r requirements.txt -r requirements-dev.txt
+    - ruff check . && ruff format --check .
+
+test:
+  stage: test
+  image: python:3.12-slim
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+  variables:
+    POSTGRES_USER: taskflow
+    POSTGRES_PASSWORD: taskflow
+    POSTGRES_DB: taskflow
+    DATABASE_URL: postgresql://taskflow:taskflow@postgres:5432/taskflow
+  parallel: 2
+  script:
+    - pip install -r requirements.txt -r requirements-dev.txt
+    - pytest -q --cov=src --cov-fail-under=70
+  coverage: '/TOTAL.*\s(\d+%)$/'
+
+build:
+  stage: build
+  image: docker:26
+  services: [docker:26-dind]
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker build -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" .
+    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
