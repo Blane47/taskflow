@@ -1,0 +1,16 @@
+# The manual's list
+.git
+.github
+.venv
+__pycache__
+*.pyc
+.env
+tests/
+docs/
+infra/
+# Added: other local files that have no place in an image
+.env.*
+.pytest_cache
+.ruff_cache
+coverage.xml
+*.tar
