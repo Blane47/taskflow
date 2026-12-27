@@ -1,0 +1,91 @@
+# Session 5, Step 5.3: the API (3 replicas) and the worker (2 replicas).
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: taskflow, labels: { app: taskflow } }
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  selector: { matchLabels: { app: taskflow } }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } # never below 3 ready pods
+  template:
+    metadata: { labels: { app: taskflow } }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: api
+          image: taskflow:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000, name: http }]
+          envFrom: [{ secretRef: { name: db-credentials } }]
+          env:
+            - { name: APP_VERSION, value: "1.0.0" }
+            - { name: REDIS_URL, value: redis://redis:6379/0 }
+            # $(VAR) expands variables already set, including those from envFrom.
+            - name: DATABASE_URL
+              value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres:5432/$(POSTGRES_DB)
+          startupProbe: # slow starts must not trip liveness
+            httpGet: { path: /healthz, port: http }
+            failureThreshold: 30
+            periodSeconds: 2
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: { path: /healthz, port: http } # NEVER /readyz
+            periodSeconds: 10
+            failureThreshold: 3
+          lifecycle:
+            preStop: # keep serving while the endpoint removal reaches every node
+              exec: { command: ["sh", "-c", "sleep 5"] }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: taskflow }
+spec:
+  selector: { app: taskflow }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: taskflow-worker }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: taskflow-worker } }
+  template:
+    metadata: { labels: { app: taskflow-worker } }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: worker
+          image: taskflow:1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "src.worker"]
+          envFrom: [{ secretRef: { name: db-credentials } }]
+          env:
+            - { name: REDIS_URL, value: redis://redis:6379/0 }
+            - name: DATABASE_URL
+              value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres:5432/$(POSTGRES_DB)
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { memory: 192Mi }
