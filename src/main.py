@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 from psycopg2.pool import SimpleConnectionPool
+import redis
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(), format="%(message)s"
@@ -17,6 +18,7 @@ DSN = os.environ.get(
 VERSION = os.getenv("APP_VERSION", "dev")
 app = FastAPI(title="TaskFlow", version=VERSION)
 pool: SimpleConnectionPool | None = None
+rq = redis.Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
 
 
 class Task(BaseModel):
@@ -98,3 +100,10 @@ def create_task(task: Task):
         )
         task_id = cur.fetchone()[0]
     return {"id": task_id, **task.model_dump()}
+
+
+@app.post("/tasks/{task_id}/complete", status_code=202)
+def complete_task(task_id: int):
+    """Hand the work to the worker: answer at once, finish asynchronously."""
+    rq.rpush("tasks:complete", json.dumps({"id": task_id}))
+    return {"status": "queued", "id": task_id}
