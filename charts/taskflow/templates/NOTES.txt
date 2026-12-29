@@ -1,0 +1,10 @@
+TaskFlow {{ .Values.image.tag }} is installed as release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+Image: {{ include "taskflow.image" . }}
+
+Verify it:
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ .Release.Name }}
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ .Release.Name }} 8080:80 &  curl -s localhost:8080/healthz
+{{- if .Values.ingress.enabled }}
+Through the ingress (Session 9): curl -s http://{{ .Values.ingress.host }}/healthz
+{{- end }}

@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: staging
+resources: [../../base]
+images:
+  - name: taskflow
+    newName: ghcr.io/blane47/taskflow
+    newTag: "1.0.1"

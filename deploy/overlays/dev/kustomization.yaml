@@ -1,0 +1,28 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: dev
+resources: [../../base]
+images:
+  - name: taskflow
+    newName: ghcr.io/blane47/taskflow
+    newTag: "1.0.1"
+patches:
+  # No HPA or PDB in dev: Kustomize has no "if", so the overlay deletes them.
+  - patch: |-
+      $patch: delete
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      metadata: { name: taskflow }
+  - patch: |-
+      $patch: delete
+      apiVersion: policy/v1
+      kind: PodDisruptionBudget
+      metadata: { name: taskflow }
+  - target: { kind: Deployment, name: taskflow }
+    patch: |-
+      - { op: replace, path: /spec/replicas, value: 1 }
+      - { op: replace, path: /spec/template/spec/containers/0/resources, value: { requests: { cpu: 50m, memory: 96Mi }, limits: { memory: 192Mi } } }
+      - { op: add, path: /spec/template/spec/containers/0/env/-, value: { name: LOG_LEVEL, value: debug } }
+  - target: { kind: Deployment, name: taskflow-worker }
+    patch: |-
+      - { op: replace, path: /spec/replicas, value: 1 }

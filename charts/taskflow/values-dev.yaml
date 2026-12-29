@@ -1,0 +1,9 @@
+replicaCount: 1
+autoscaling: { enabled: false }
+podDisruptionBudget: { enabled: false }
+env: { logLevel: debug }
+resources: { requests: { cpu: 50m, memory: 96Mi }, limits: { memory: 192Mi } }
+ingress: { host: taskflow.dev.localtest.me }
+worker: { replicaCount: 1 }
+image:
+  digest: "" # CI's promote-dev job records the digest it built here

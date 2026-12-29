@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-worker
+  labels: {{- include "taskflow.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.worker.replicaCount }}
+  selector: { matchLabels: { app: taskflow-worker, release: {{ .Release.Name }} } }
+  template:
+    metadata:
+      labels: { app: taskflow-worker, release: {{ .Release.Name }} }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: worker
+          image: {{ include "taskflow.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-m", "src.worker"]
+          envFrom:
+            - secretRef: { name: {{ .Values.database.secretName }} }
+          env: {{- include "taskflow.env" . | nindent 12 }}
+          securityContext: {{- include "taskflow.containerSecurity" . | nindent 12 }}
+          resources: {{- toYaml .Values.worker.resources | nindent 12 }}
