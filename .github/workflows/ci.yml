@@ -132,7 +132,7 @@ jobs:
             # what main would install today (no --wait: the diff needs objects, not running pods)
             helm install taskflow-prod /tmp/base/charts/taskflow -n prod --create-namespace -f /tmp/base/charts/taskflow/values-prod.yaml
           fi
-          helm diff upgrade taskflow-prod charts/taskflow -n prod -f charts/taskflow/values-prod.yaml --allow-unreleased --no-color > diff.txt
+          helm diff upgrade taskflow-prod charts/taskflow -n prod -f charts/taskflow/values-prod.yaml --allow-unreleased --no-color --context 3 > diff.txt
           { echo '### helm diff (prod values)'; echo '```diff'; head -c 60000 diff.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY" > comment.md
       - name: Post the diff on the pull request
         if: github.event_name == 'pull_request'
