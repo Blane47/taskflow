@@ -31,3 +31,7 @@ datastores:
   enabled: true
   postgresPassword: replace-in-session-14 # deliberate placeholder, as in Session 5
   storage: 1Gi
+  # Where Postgres and Redis may run. Empty = anywhere. See Session 6 TC 6.2: a single
+  # Postgres on node-local storage can't survive its node being drained.
+  nodeSelector: {}
+  tolerations: []

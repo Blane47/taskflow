@@ -17,6 +17,12 @@ spec:
   template:
     metadata: { labels: { app: postgres, release: {{ .Release.Name }} } }
     spec:
+      {{- with .Values.datastores.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.datastores.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: postgres
           image: postgres:16-alpine
@@ -46,6 +52,12 @@ spec:
   template:
     metadata: { labels: { app: redis, release: {{ .Release.Name }} } }
     spec:
+      {{- with .Values.datastores.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.datastores.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: redis
           image: redis:7-alpine
