@@ -1,3 +1,7 @@
 autoscaling: { enabled: true, minReplicas: 4, maxReplicas: 20, targetCPU: 65 }
 env: { logLevel: info }
 ingress: { host: taskflow.example.com, tls: { enabled: true } }
+datastores:
+  # Keep the in-cluster datastores off the workers, which node upgrades drain (TC 6.2).
+  nodeSelector: { node-role.kubernetes.io/control-plane: "" }
+  tolerations: [{ key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule }]
