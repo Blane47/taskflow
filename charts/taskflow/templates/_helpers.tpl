@@ -22,6 +22,14 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
   value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@{{ .Release.Name }}-postgres:5432/$(POSTGRES_DB)"
 {{- end -}}
 
+{{/* Pod-level: the image's appuser is uid 10001; give it a group above 10000 too (kube-score). */}}
+{{- define "taskflow.podSecurity" -}}
+runAsNonRoot: true
+runAsUser: 10001
+runAsGroup: 10001
+seccompProfile: { type: RuntimeDefault }
+{{- end -}}
+
 {{- define "taskflow.containerSecurity" -}}
 allowPrivilegeEscalation: false
 readOnlyRootFilesystem: true

@@ -9,8 +9,9 @@ replicaCount: 3
 autoscaling: { enabled: true, minReplicas: 3, maxReplicas: 12, targetCPU: 70 }
 podDisruptionBudget: { enabled: true, minAvailable: 2 }
 resources:
-  requests: { cpu: 100m, memory: 128Mi }
-  limits: { memory: 256Mi }
+  requests: { cpu: 100m, memory: 128Mi, ephemeral-storage: 32Mi }
+  limits: { cpu: "1", memory: 256Mi, ephemeral-storage: 128Mi }
+networkPolicy: { enabled: true }
 env:
   logLevel: info
 ingress:
@@ -25,8 +26,8 @@ database: { secretName: db-credentials }
 worker:
   replicaCount: 2
   resources:
-    requests: { cpu: 50m, memory: 96Mi }
-    limits: { memory: 192Mi }
+    requests: { cpu: 50m, memory: 96Mi, ephemeral-storage: 32Mi }
+    limits: { cpu: 500m, memory: 192Mi, ephemeral-storage: 128Mi }
 datastores:
   enabled: true
   postgresPassword: replace-in-session-14 # deliberate placeholder, as in Session 5

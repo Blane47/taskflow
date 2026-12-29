@@ -2,7 +2,7 @@ replicaCount: 1
 autoscaling: { enabled: false }
 podDisruptionBudget: { enabled: false }
 env: { logLevel: debug }
-resources: { requests: { cpu: 50m, memory: 96Mi }, limits: { memory: 192Mi } }
+resources: { requests: { cpu: 50m, memory: 96Mi, ephemeral-storage: 32Mi }, limits: { cpu: 500m, memory: 192Mi, ephemeral-storage: 128Mi } }
 ingress: { host: taskflow.dev.localtest.me }
 worker: { replicaCount: 1 }
 image:

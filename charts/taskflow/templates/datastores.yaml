@@ -9,14 +9,21 @@ stringData:
 ---
 apiVersion: apps/v1
 kind: StatefulSet
-metadata: { name: {{ .Release.Name }}-postgres }
+metadata:
+  name: {{ .Release.Name }}-postgres
+  annotations:
+    # TC 7.4 exception: the official image owns PGDATA as uid/gid 70, and the data on the
+    # volume is already owned by it. Running as 10001 would need the volume re-owned.
+    kube-score/ignore: container-security-context-user-group-id
 spec:
-  serviceName: {{ .Release.Name }}-postgres
+  serviceName: {{ .Release.Name }}-postgres-headless # a StatefulSet's governing Service must be headless
   replicas: 1
   selector: { matchLabels: { app: postgres, release: {{ .Release.Name }} } }
   template:
     metadata: { labels: { app: postgres, release: {{ .Release.Name }} } }
     spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 70, runAsGroup: 70, fsGroup: 70, seccompProfile: { type: RuntimeDefault } }
       {{- with .Values.datastores.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -30,8 +37,17 @@ spec:
           env: [{ name: PGDATA, value: /var/lib/postgresql/data/pgdata }]
           ports: [{ containerPort: 5432, name: pg }]
           readinessProbe: { exec: { command: ["pg_isready", "-U", "taskflow"] }, periodSeconds: 5 }
-          resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
-          volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+          securityContext: {{- include "taskflow.containerSecurity" . | nindent 12 }}
+          resources:
+            requests: { cpu: 100m, memory: 256Mi, ephemeral-storage: 64Mi }
+            limits: { cpu: "1", memory: 512Mi, ephemeral-storage: 256Mi }
+          volumeMounts: # writable paths, as the root filesystem is read-only
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: run, mountPath: /var/run/postgresql }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: run, emptyDir: {} }
+        - { name: tmp, emptyDir: {} }
   volumeClaimTemplates:
     - metadata: { name: data }
       spec: { accessModes: ["ReadWriteOnce"], resources: { requests: { storage: {{ .Values.datastores.storage }} } } }
@@ -43,15 +59,29 @@ spec:
   selector: { app: postgres, release: {{ .Release.Name }} }
   ports: [{ port: 5432 }]
 ---
+apiVersion: v1
+kind: Service
+metadata: { name: {{ .Release.Name }}-postgres-headless }
+spec:
+  clusterIP: None
+  selector: { app: postgres, release: {{ .Release.Name }} }
+  ports: [{ port: 5432 }]
+---
 apiVersion: apps/v1
 kind: Deployment
-metadata: { name: {{ .Release.Name }}-redis }
+metadata:
+  name: {{ .Release.Name }}-redis
+  annotations:
+    # TC 7.4 exception: one Redis is the lab's stand-in for a managed queue (see docs/adr/0002).
+    kube-score/ignore: deployment-replicas
 spec:
   replicas: 1
   selector: { matchLabels: { app: redis, release: {{ .Release.Name }} } }
   template:
     metadata: { labels: { app: redis, release: {{ .Release.Name }} } }
     spec:
+      automountServiceAccountToken: false
+      securityContext: {{- include "taskflow.podSecurity" . | nindent 8 }}
       {{- with .Values.datastores.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -63,7 +93,13 @@ spec:
           image: redis:7-alpine
           ports: [{ containerPort: 6379 }]
           readinessProbe: { exec: { command: ["redis-cli", "ping"] }, periodSeconds: 5 }
-          resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 128Mi } }
+          securityContext: {{- include "taskflow.containerSecurity" . | nindent 12 }}
+          resources:
+            requests: { cpu: 50m, memory: 64Mi, ephemeral-storage: 64Mi }
+            limits: { cpu: 250m, memory: 128Mi, ephemeral-storage: 256Mi }
+          volumeMounts: [{ name: data, mountPath: /data }] # RDB snapshots; the root filesystem is read-only
+      volumes:
+        - { name: data, emptyDir: {} }
 ---
 apiVersion: v1
 kind: Service
