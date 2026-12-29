@@ -11,7 +11,7 @@ spec:
       labels: { app: taskflow-worker, release: {{ .Release.Name }} }
     spec:
       automountServiceAccountToken: false
-      securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: RuntimeDefault } }
+      securityContext: {{- include "taskflow.podSecurity" . | nindent 8 }}
       containers:
         - name: worker
           image: {{ include "taskflow.image" . }}

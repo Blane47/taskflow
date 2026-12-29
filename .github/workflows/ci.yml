@@ -120,6 +120,19 @@ jobs:
           done
       - name: Validate against the Kubernetes API schemas
         run: docker run --rm -v "$PWD/rendered:/r" ghcr.io/yannh/kubeconform:v0.8.0 -strict -summary /r
+      - name: Best-practice checks (kube-score)
+        # Fails on any CRITICAL. Exceptions are justified in the chart (kube-score/ignore
+        # annotations) or here. container-image-pull-policy: images are pinned by digest,
+        # so Always would only re-ask the registry for bytes that cannot change.
+        run: |
+          for e in dev staging prod; do
+            echo "::group::kube-score $e"
+            docker run --rm -v "$PWD/rendered:/r" zegl/kube-score:v1.20.0 score --output-format ci \
+              --ignore-test container-image-pull-policy /r/$e.yaml | grep -v '^\[OK\]\|^\[SKIPPED\]' || true
+            echo "::endgroup::"
+            docker run --rm -v "$PWD/rendered:/r" zegl/kube-score:v1.20.0 score --output-format ci \
+              --ignore-test container-image-pull-policy /r/$e.yaml > /dev/null
+          done
       - name: Cluster for the diff
         if: github.event_name == 'pull_request'
         uses: helm/kind-action@v1

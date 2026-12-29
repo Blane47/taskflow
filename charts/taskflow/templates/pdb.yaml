@@ -7,4 +7,14 @@ metadata:
 spec:
   minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
   selector: { matchLabels: { app: taskflow, release: {{ .Release.Name }} } }
+---
+# TC 7.4: the worker had none. maxUnavailable (not minAvailable) so a drain is never blocked outright.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Release.Name }}-worker
+  labels: {{- include "taskflow.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app: taskflow-worker, release: {{ .Release.Name }} } }
 {{- end }}

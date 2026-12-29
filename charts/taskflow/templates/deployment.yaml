@@ -17,7 +17,7 @@ spec:
       labels: { app: taskflow, release: {{ .Release.Name }} }
     spec:
       serviceAccountName: {{ .Release.Name }}
-      securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: RuntimeDefault } }
+      securityContext: {{- include "taskflow.podSecurity" . | nindent 8 }}
       terminationGracePeriodSeconds: 30
       topologySpreadConstraints: # spread the API over nodes, so one node failing can't take all of it
         - maxSkew: 1
