@@ -12,6 +12,12 @@ spec:
   template:
     metadata: { labels: { app: taskflow } }
     spec:
+      serviceAccountName: taskflow # Session 6: its own identity, not the namespace's default
+      topologySpreadConstraints: # TC 5.3/6.2: spread the API over the nodes
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { app: taskflow } }
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -19,12 +25,12 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: api
-          image: taskflow:1.0.0
+          image: taskflow:1.0.1
           imagePullPolicy: IfNotPresent
           ports: [{ containerPort: 8000, name: http }]
           envFrom: [{ secretRef: { name: db-credentials } }]
           env:
-            - { name: APP_VERSION, value: "1.0.0" }
+            - { name: APP_VERSION, value: "1.0.1" }
             - { name: REDIS_URL, value: redis://redis:6379/0 }
             # $(VAR) expands variables already set, including those from envFrom.
             - name: DATABASE_URL
@@ -74,7 +80,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
-          image: taskflow:1.0.0
+          image: taskflow:1.0.1
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "src.worker"]
           envFrom: [{ secretRef: { name: db-credentials } }]

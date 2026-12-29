@@ -1,0 +1,21 @@
+# Session 6, Step 6.6: a ceiling for the namespace, and defaults for pods that forget resources.
+apiVersion: v1
+kind: LimitRange
+metadata: { name: default-limits }
+spec:
+  limits:
+    - type: Container
+      default: { memory: 256Mi }
+      defaultRequest: { cpu: 100m, memory: 128Mi }
+      max: { memory: 1Gi }
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata: { name: team-quota }
+spec:
+  hard:
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    limits.memory: 16Gi
+    pods: "40"
+    persistentvolumeclaims: "6"
