@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "taskflow.labels" . | nindent 4 }}
+spec:
+{{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }} {{/* omitted when the HPA owns it */}}
+{{- end }}
+  revisionHistoryLimit: 5
+  selector: { matchLabels: { app: taskflow, release: {{ .Release.Name }} } }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  template:
+    metadata:
+      labels: { app: taskflow, release: {{ .Release.Name }} }
+    spec:
+      serviceAccountName: {{ .Release.Name }}
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: RuntimeDefault } }
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints: # spread the API over nodes, so one node failing can't take all of it
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { app: taskflow, release: {{ .Release.Name }} } }
+      containers:
+        - name: api
+          image: {{ include "taskflow.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports: [{ containerPort: 8000, name: http }]
+          envFrom:
+            - secretRef: { name: {{ .Values.database.secretName }} }
+          env: {{- include "taskflow.env" . | nindent 12 }}
+          startupProbe: { httpGet: { path: /healthz, port: http }, failureThreshold: 30, periodSeconds: 2 }
+          readinessProbe: { httpGet: { path: /readyz, port: http }, periodSeconds: 5, failureThreshold: 2 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10, failureThreshold: 3 }
+          lifecycle: { preStop: { exec: { command: ["sh", "-c", "sleep 5"] } } }
+          securityContext: {{- include "taskflow.containerSecurity" . | nindent 12 }}
+          resources: {{- toYaml .Values.resources | nindent 12 }}

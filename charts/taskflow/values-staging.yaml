@@ -1,0 +1,2 @@
+# Staging runs the defaults in values.yaml; only its host differs.
+ingress: { host: taskflow.staging.localtest.me }

@@ -82,3 +82,62 @@ jobs:
           cache-to: type=gha,mode=max
           provenance: true
       - run: echo "Published digest ${{ steps.push.outputs.digest }}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Session 7, Step 7.5: record the digest that was just built as the one dev runs.
+  # Nothing is committed here: main is protected, so the promotion is shown in the run
+  # summary and kept as an artefact. Session 15 turns this into a commit to the GitOps repo.
+  promote-dev:
+    name: promote to dev
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Record the digest for promotion
+        run: |
+          yq -i '.image.digest = "${{ needs.build.outputs.digest }}"' charts/taskflow/values-dev.yaml
+          echo "Promoting ${{ needs.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          { echo '```diff'; git diff charts/taskflow/values-dev.yaml; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with: { name: values-dev-promoted, path: charts/taskflow/values-dev.yaml }
+
+  # TC 7.2 / 7.4: the chart must lint, render and validate for every environment, and on a
+  # pull request reviewers get the rendered diff against what main would install.
+  chart:
+    name: helm chart
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: write }
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: azure/setup-helm@v5
+        with: { version: v3.22.1 }
+      - name: Lint and render every environment
+        run: |
+          mkdir rendered
+          for e in dev staging prod; do
+            helm lint --strict charts/taskflow -f charts/taskflow/values-$e.yaml
+            helm template taskflow charts/taskflow -f charts/taskflow/values-$e.yaml > rendered/$e.yaml
+          done
+      - name: Validate against the Kubernetes API schemas
+        run: docker run --rm -v "$PWD/rendered:/r" ghcr.io/yannh/kubeconform:v0.8.0 -strict -summary /r
+      - name: Cluster for the diff
+        if: github.event_name == 'pull_request'
+        uses: helm/kind-action@v1
+      - name: helm diff against the base branch
+        if: github.event_name == 'pull_request'
+        run: |
+          helm plugin install https://github.com/databus23/helm-diff --version v3.15.16
+          git worktree add /tmp/base "origin/${{ github.base_ref }}"
+          if [ -d /tmp/base/charts/taskflow ]; then
+            # what main would install today (no --wait: the diff needs objects, not running pods)
+            helm install taskflow-prod /tmp/base/charts/taskflow -n prod --create-namespace -f /tmp/base/charts/taskflow/values-prod.yaml
+          fi
+          helm diff upgrade taskflow-prod charts/taskflow -n prod -f charts/taskflow/values-prod.yaml --allow-unreleased --no-color > diff.txt
+          { echo '### helm diff (prod values)'; echo '```diff'; head -c 60000 diff.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY" > comment.md
+      - name: Post the diff on the pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const body = require('fs').readFileSync('comment.md', 'utf8');
+            await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });

@@ -1,0 +1,33 @@
+# The values contract (Session 7, Step 7.2). values.yaml doubles as staging;
+# values-dev.yaml and values-prod.yaml override it.
+image:
+  repository: ghcr.io/blane47/taskflow
+  digest: "" # set by CI promotion; takes precedence over tag
+  tag: "1.0.1"
+  pullPolicy: IfNotPresent
+replicaCount: 3
+autoscaling: { enabled: true, minReplicas: 3, maxReplicas: 12, targetCPU: 70 }
+podDisruptionBudget: { enabled: true, minAvailable: 2 }
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits: { memory: 256Mi }
+env:
+  logLevel: info
+ingress:
+  enabled: true
+  className: nginx
+  host: taskflow.localtest.me
+  tls: { enabled: false, secretName: taskflow-tls }
+database: { secretName: db-credentials }
+# Beyond the manual's contract: the worker, and in-cluster datastores so that each
+# namespace is self-contained on the lab cluster. A real production install would point
+# at a managed database and set datastores.enabled=false.
+worker:
+  replicaCount: 2
+  resources:
+    requests: { cpu: 50m, memory: 96Mi }
+    limits: { memory: 192Mi }
+datastores:
+  enabled: true
+  postgresPassword: replace-in-session-14 # deliberate placeholder, as in Session 5
+  storage: 1Gi

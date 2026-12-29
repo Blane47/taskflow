@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: prod
+resources: [../../base]
+images:
+  - name: taskflow
+    newName: ghcr.io/blane47/taskflow
+    digest: sha256:0c71832d068e91e1cae52597cb0e27b2c91698d79c9aaf1a999d80bf482ad433 # the promoted digest; CI would set it with `kustomize edit set image`
+patches:
+  - target: { kind: HorizontalPodAutoscaler, name: taskflow }
+    patch: |-
+      - { op: replace, path: /spec/minReplicas, value: 4 }
+      - { op: replace, path: /spec/maxReplicas, value: 20 }
+      - { op: replace, path: /spec/metrics/0/resource/target/averageUtilization, value: 65 }
