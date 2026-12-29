@@ -8,6 +8,7 @@ even be parsed goes straight to the dead-letter list, because retrying it can ne
 import json
 import logging
 import os
+import time
 
 import psycopg2
 import redis
@@ -64,7 +65,16 @@ def handle(raw: bytes) -> str:
 def main() -> None:
     log.info(json.dumps({"event": "worker_started"}))
     while True:
-        item = r.blpop(QUEUE, timeout=5)  # bounded wait, not a busy loop
+        try:
+            item = r.blpop(QUEUE, timeout=5)  # bounded wait, not a busy loop
+        except redis.ConnectionError as exc:
+            # Redis restarting or being rescheduled (a node drain): wait and retry
+            # instead of crashing, which would put the worker in CrashLoopBackOff.
+            log.warning(
+                json.dumps({"event": "redis_unavailable", "error": str(exc)[:200]})
+            )
+            time.sleep(2)
+            continue
         if item:
             handle(item[1])
 

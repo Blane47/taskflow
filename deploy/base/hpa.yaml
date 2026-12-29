@@ -1,0 +1,16 @@
+# Session 6, Step 6.1: CPU-based autoscaling, quick up, slow down.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: taskflow }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: taskflow }
+  minReplicas: 3
+  maxReplicas: 12
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30 # react quickly to load
+    scaleDown:
+      stabilizationWindowSeconds: 300 # retreat slowly to avoid flapping

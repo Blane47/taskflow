@@ -1,0 +1,7 @@
+# Session 6, Step 6.3: voluntary disruptions (drains) may never leave fewer than 2 API pods.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: taskflow }
+spec:
+  minAvailable: 2
+  selector: { matchLabels: { app: taskflow } }

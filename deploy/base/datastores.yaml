@@ -18,6 +18,12 @@ spec:
   template:
     metadata: { labels: { app: postgres } }
     spec:
+      # TC 6.2: a single Postgres on node-local storage (kind local-path) cannot move, so
+      # draining its node is a database outage that no PDB prevents. Keep the datastores on
+      # the control plane, which a worker upgrade never drains. A real cluster would use a
+      # managed or replicated database instead.
+      nodeSelector: { node-role.kubernetes.io/control-plane: "" }
+      tolerations: [{ key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule }]
       containers:
         - name: postgres
           image: postgres:16-alpine
@@ -57,6 +63,8 @@ spec:
   template:
     metadata: { labels: { app: redis } }
     spec:
+      nodeSelector: { node-role.kubernetes.io/control-plane: "" } # see the postgres note
+      tolerations: [{ key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule }]
       containers:
         - name: redis
           image: redis:7-alpine

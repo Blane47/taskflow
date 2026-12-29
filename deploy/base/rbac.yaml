@@ -1,0 +1,20 @@
+# Session 6, Step 6.5: the API's own identity, allowed to read one named ConfigMap and nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: taskflow }
+automountServiceAccountToken: false # the app never calls the Kubernetes API today
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: taskflow-reader }
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["taskflow-config"] # scoped to one object, not all configmaps
+    verbs: ["get", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: taskflow-reader }
+subjects: [{ kind: ServiceAccount, name: taskflow }]
+roleRef: { kind: Role, name: taskflow-reader, apiGroup: rbac.authorization.k8s.io }
